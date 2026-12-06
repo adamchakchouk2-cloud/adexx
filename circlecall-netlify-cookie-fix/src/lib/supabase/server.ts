@@ -1,0 +1,37 @@
+import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import { createClient as createSb } from '@supabase/supabase-js';
+import { cookies } from 'next/headers';
+
+function getPublicSupabaseConfig() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) {
+    throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY. Add both in Netlify environment variables, then redeploy.');
+  }
+  return { url, anonKey };
+}
+
+export async function createClient() {
+  const store = await cookies();
+  const { url, anonKey } = getPublicSupabaseConfig();
+  return createServerClient(url, anonKey, {
+    cookies: {
+      getAll: () => store.getAll(),
+      setAll: (list: { name: string; value: string; options: CookieOptions }[]) => {
+        try { list.forEach(({ name, value, options }) => store.set(name, value, options)); } catch {}
+      },
+    },
+  });
+}
+
+/** Service-role client. Server only. Bypasses RLS. */
+export const createAdmin = () => {
+  const { url } = getPublicSupabaseConfig();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!serviceRoleKey) {
+    throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY. Add it as a server-only Netlify environment variable, then redeploy.');
+  }
+  return createSb(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+};
